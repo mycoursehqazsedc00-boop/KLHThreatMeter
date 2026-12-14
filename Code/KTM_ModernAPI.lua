@@ -137,15 +137,16 @@ end
 local SUNDER_ARMOR_SPELL_IDS = {
 	[7386] = true, [7405] = true, [8380] = true, [11596] = true, [11597] = true,
 }
+local sunderAuraBuf = {}
 
 function M.GetSunderStacks(unit)
 	if not unit or not UnitExists(unit) or not UnitCanAttack("player", unit) then
 		return nil
 	end
 
-	-- 1) Preferred: ClassicAPI C_UnitAuras
+	-- 1) Preferred: ClassicAPI C_UnitAuras with reusable buf (zero table allocation)
 	if M.hasClassicAPI and C_UnitAuras and C_UnitAuras.GetUnitAuras then
-		local ok, debuffs = pcall(C_UnitAuras.GetUnitAuras, unit, "HARMFUL")
+		local ok, debuffs = pcall(C_UnitAuras.GetUnitAuras, unit, "HARMFUL", nil, nil, nil, sunderAuraBuf)
 		if ok and debuffs then
 			local i
 			for i = 1, table.getn(debuffs) do
@@ -442,6 +443,10 @@ feeder:SetScript("OnEvent", function()
 			this:RegisterEvent("SPELL_ENERGIZE_BY_SELF")
 			this:RegisterEvent("DAMAGE_SHIELD_SELF")
 			HookCombatParser()
+		elseif M.hasClassicAPI and type(CombatLogGetCurrentEventInfo) == "function" then
+			M.combatSource = "classicapi"
+			this:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
+			HookCombatParser()
 		else
 			M.combatSource = "stock"
 		end
@@ -451,7 +456,11 @@ feeder:SetScript("OnEvent", function()
 		end
 
 		this:RegisterEvent("PLAYER_TARGET_CHANGED")
-		this:RegisterEvent("UNIT_AURA")
+		if M.hasClassicAPI and type(this.RegisterUnitEvent) == "function" then
+			this:RegisterUnitEvent("UNIT_AURA", "target")
+		else
+			this:RegisterEvent("UNIT_AURA")
+		end
 		M.SyncSunderStacks()
 		return
 	end

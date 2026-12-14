@@ -21,7 +21,7 @@ CombatHub:OnPostLogin(function()
         CombatHub:InvokeFrameOnEvent(feeder, origOnEvent, ev, a1, a2, a3, a4, a5, a6, a7, a8, a9)
     end
 
-    if M.combatSource == "dpslog" then
+    if M.combatSource == "dpslog" or M.combatSource == "classicapi" then
         feeder:UnregisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
         CombatHub:Subscribe("KTM_Combat", "KLHThreatMeter (CLEU)", {
             "COMBAT_LOG_EVENT_UNFILTERED",
