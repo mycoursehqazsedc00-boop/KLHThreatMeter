@@ -720,12 +720,10 @@ function KTM_MinimapButtonClick()
 	if IsShiftKeyDown() then
 		KLHTM_ToggleOptionsGui();
 	else
-		if KLHTM_windowsopened then 
+		if KLHTM_Frame and KLHTM_Frame:IsVisible() then
 			KLHTM_SetVisible(false);
-			KLHTM_windowsopened=nil;
-		else 
+		else
 			KLHTM_SetVisible(true);
-			KLHTM_windowsopened=true;
 		end
 	end
 end

@@ -358,6 +358,9 @@ function KLHTM_GetRaidData()
 		-- omit "zero rows" if necessary
 		if (not(options.raid.hideZeroRows and (threat == 0))) then
 			rowCount = rowCount + 1;
+			if not data[rowCount] then
+				data[rowCount] = {["name"] = "", ["threat"] = 0, ["pc"] = 0, ["sunder"] = 0};
+			end
 			data[rowCount].name = player;
 			data[rowCount].threat = threat;
 

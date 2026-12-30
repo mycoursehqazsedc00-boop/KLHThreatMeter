@@ -459,8 +459,10 @@ me.updatethreattoraid = function()
         local message = "s " .. mod.table.getmysunder()
 	me.sendmessage(message)
 	
-        message = "t " .. myraidthreat
-	me.sendmessage(message)
+	if not (mod.twt and mod.twt.tWOW) then
+		message = "t " .. myraidthreat
+		me.sendmessage(message)
+	end
 
 	
 	me.lastthreatupdate = GetTime()

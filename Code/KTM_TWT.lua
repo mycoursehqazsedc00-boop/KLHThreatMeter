@@ -18,7 +18,7 @@ local find, substr , slen = string.find, string.sub, string.len
 local tinsert, tonumber = table.insert, tonumber
 
 me.isenabled = true
-me.myevents = { "CHAT_MSG_ADDON"}
+me.myevents = { "CHAT_MSG_ADDON", "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_ENABLED" }
 me.lclass, me.class = UnitClass("player")
 
 me.UDTS = 'TWT_UDTSv4';
@@ -26,6 +26,23 @@ me.threatApi = 'TWTv4=';
 
 me.lastupdatetime = 0.0			-- return value of GetTime()
 me.longupdateinterval = 0.5 	-- at least this time in seconds will pass between long updates
+
+local seenPlayers = {}
+
+local function ClearRaidThreatTable()
+	local aggroKey = mod.string.get("misc", "aggrogain")
+	local cleared = false
+	for k in pairs(mod.table.raiddata) do
+		if k ~= aggroKey then
+			mod.table.raiddata[k] = nil
+			mod.table.raidupdatetimes[k] = nil
+			cleared = true
+		end
+	end
+	if cleared then
+		KLHTM_RequestRedraw("raid")
+	end
+end
 
 --[[  
 onupdate() function, called from Core.lua
@@ -45,7 +62,9 @@ me.onupdate = function()
 		if party == 0 and raid == 0 then
 			return false
 		end
-		if UnitAffectingCombat('player') and UnitAffectingCombat('target') then
+		if UnitAffectingCombat('player') and UnitExists('target')
+			and UnitCanAttack('player', 'target') and not UnitIsDead('target')
+			and UnitAffectingCombat('target') then
 			local rows = (KLHTM_GuiOptions and KLHTM_GuiOptions.raid and KLHTM_GuiOptions.raid.rows) or 10
 			if raid > 0 then
 				SendAddonMessage(me.UDTS , "limit=" .. rows, "RAID")
@@ -57,7 +76,12 @@ me.onupdate = function()
 end
 
 me.onevent = function()
-	
+	if event == 'PLAYER_TARGET_CHANGED' or event == 'PLAYER_REGEN_ENABLED' then
+		if me.tWOW then
+			ClearRaidThreatTable()
+		end
+		return
+	end
 	
 	if event == 'CHAT_MSG_ADDON' and find(arg2, me.threatApi, 1, true) then
 		me.processthreatupdate(arg2)
@@ -72,6 +96,10 @@ me.processthreatupdate = function(message)
 	local from = startPos + slen(me.threatApi)
 	local len = slen(message)
 	local updated = false
+
+	for k in pairs(seenPlayers) do
+		seenPlayers[k] = nil
+	end
 
 	while from <= len do
 		local semi = find(message, ";", from, true)
@@ -94,6 +122,7 @@ me.processthreatupdate = function(message)
 							local player = substr(message, from, c1 - 1)
 							local threat = tonumber(substr(message, c2 + 1, c3 - 1))
 							if player ~= "" and threat then
+								seenPlayers[player] = true
 								mod.table.updateplayerthreat(player, threat)
 								updated = true
 							end
@@ -105,6 +134,15 @@ me.processthreatupdate = function(message)
 
 		if not semi then break end
 		from = semi + 1
+	end
+
+	local aggroKey = mod.string.get("misc", "aggrogain")
+	for k in pairs(mod.table.raiddata) do
+		if k ~= aggroKey and not seenPlayers[k] then
+			mod.table.raiddata[k] = nil
+			mod.table.raidupdatetimes[k] = nil
+			updated = true
+		end
 	end
 
 	if updated then

@@ -287,8 +287,22 @@ local function FeedAttack(target, spellname, spellid, amount, iscrit, spellschoo
 	RunStageThree("attack")
 end
 
-local function FeedHeal(target, spellname, amount)
+local function FeedHeal(target, spellname, amount, exactOverheal)
 	if not amount or amount <= 0 then return end
+	if exactOverheal ~= nil then
+		local effective = amount - exactOverheal
+		if effective <= 0 then return end
+		if klhtm and klhtm.combat and klhtm.combat.registerheal and klhtm.string then
+			local name = spellname or ""
+			local spellid = klhtm.string.unlocalise("spell", name)
+			klhtm.combat.registerheal(name, spellid, effective, target or UnitName("player"))
+			if type(KLHTM_RequestRedraw) == "function" then
+				KLHTM_RequestRedraw("self")
+			end
+			return
+		end
+		amount = effective
+	end
 	if not ResetAction() then return end
 	local a = klhtm.combatparser.action
 	a.target = target or UnitName("player")
@@ -357,7 +371,16 @@ end
 
 local function HandleCLEU()
 	local a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11,
-	      a12, a13, a14, a15, a16, a17, a18, a19, a20, a21 = CombatLogGetCurrentEventInfo()
+	      a12, a13, a14, a15, a16, a17, a18, a19, a20, a21
+	if CombatHub and type(CombatHub.GetCurrentCLEU) == "function" then
+		a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11,
+		a12, a13, a14, a15, a16, a17, a18, a19, a20, a21 = CombatHub:GetCurrentCLEU()
+	elseif type(CombatLogGetCurrentEventInfo) == "function" then
+		a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11,
+		a12, a13, a14, a15, a16, a17, a18, a19, a20, a21 = CombatLogGetCurrentEventInfo()
+	else
+		return
+	end
 
 	local sub, srcGUID, dstGUID, dstName
 	local p1, p2, p3, p4, p5, p6, p7, p8, p9, p10
@@ -406,9 +429,9 @@ local function HandleCLEU()
 		end
 
 	elseif sub == "SPELL_HEAL" or sub == "SPELL_PERIODIC_HEAL" then
-		-- p1=spellId, p2=spellName, p4=amount
+		-- p1=spellId, p2=spellName, p4=amount, p5=overhealing
 		if p4 then
-			FeedHeal(dstName or UnitName("player"), p2, p4)
+			FeedHeal(dstName or UnitName("player"), p2, p4, p5 or 0)
 		end
 
 	elseif sub == "SPELL_ENERGIZE" or sub == "SPELL_PERIODIC_ENERGIZE" then
@@ -465,6 +488,10 @@ feeder:SetScript("OnEvent", function()
 		return
 	end
 
+	if klhtm and klhtm.isenabled == false then
+		return
+	end
+
 	if event == "PLAYER_TARGET_CHANGED" then
 		M.SyncSunderStacks()
 		return
@@ -508,8 +535,8 @@ feeder:SetScript("OnEvent", function()
 
 	elseif event == "AUTO_ATTACK_SELF" then
 		-- attackerGuid, targetGuid, totalDamage, hitInfo, victimState
-		local _, targetGUID, amount, hitInfo, victimState = arg1, arg2, arg3, arg4, arg5
-		if targetGUID and amount and amount > 0 and (victimState == 1 or victimState == 5) then
+		local _, targetGUID, amount, hitInfo = arg1, arg2, arg3, arg4
+		if targetGUID and amount and amount > 0 then
 			FeedAttack(M.NameFromGUID(targetGUID) or UnitName("target"),
 				nil, "whitedamage", amount, HasFlag(hitInfo, HITINFO_CRITICALHIT))
 		end
@@ -522,10 +549,13 @@ feeder:SetScript("OnEvent", function()
 		end
 
 	elseif event == "SPELL_ENERGIZE_BY_SELF" then
-		-- targetGuid, casterGuid, spellId, powerType, amount
+		-- targetGuid, casterGuid, spellId, powerType, amount (rage in tenths)
 		local targetGUID, _, spellId, powerType, amount = arg1, arg2, arg3, arg4, arg5
 		local meGUID = playerGUID or RefreshPlayerGUID()
 		if meGUID and targetGUID == meGUID and amount then
+			if powerType == 1 then
+				amount = math.floor(amount / 10)
+			end
 			FeedPowergain(SpellName(spellId), powerType, amount)
 		end
 
@@ -539,14 +569,26 @@ feeder:SetScript("OnEvent", function()
 end)
 
 -------------------------------------------------------------------------
--- UnitXP SP3: exact melee range
+-- Exact melee range (UnitXP SP3, fallback to ClassicAPI C_SwingTimer)
 -------------------------------------------------------------------------
 
 function M.IsInMeleeRange(unit)
-	if not M.hasUnitXP3 or not unit or not UnitExists(unit) then return nil end
-	local ok, dist = pcall(UnitXP, "distanceBetween", "player", unit, "meleeAutoAttack")
-	if not ok or not dist then return nil end
-	return dist <= 5
+	if not unit or not UnitExists(unit) then return nil end
+	if M.hasUnitXP3 then
+		local ok, dist = pcall(UnitXP, "distanceBetween", "player", unit, "meleeAutoAttack")
+		if ok and dist then
+			return dist <= 5
+		end
+	end
+	if M.hasClassicAPI and C_SwingTimer and C_SwingTimer.IsTargetWithinSwingRange
+		and Enum and Enum.PlayerSwingType and Enum.PlayerSwingType.MainHand ~= nil
+		and UnitIsUnit(unit, "target") then
+		local ok, inRange = pcall(C_SwingTimer.IsTargetWithinSwingRange, Enum.PlayerSwingType.MainHand)
+		if ok and inRange ~= nil then
+			return inRange and true or false
+		end
+	end
+	return nil
 end
 
 -------------------------------------------------------------------------
@@ -559,12 +601,29 @@ function M.PrintStatus(msg)
 		DEFAULT_CHAT_FRAME:AddMessage("|cff33ccffKTM_ModernAPI|r trace: " .. (M.debugTrace and "|cff33ff33ON|r" or "|cffff3333OFF|r"))
 		return
 	end
-	local function yn(b) return b and "|cff33ff33yes|r" or "|cffff3333no|r" end
+	local function yn(b, ver)
+		if not b then return "|cffff3333no|r" end
+		if ver and ver ~= "" then return "|cff33ff33yes|r (" .. tostring(ver) .. ")" end
+		return "|cff33ff33yes|r"
+	end
+
+	local npVer = nil
+	if M.hasNampower and type(GetNampowerVersion) == "function" then
+		local maj, min, pat = GetNampowerVersion()
+		if maj then npVer = string.format("%s.%s.%s", tostring(maj), tostring(min), tostring(pat)) end
+	end
+
+	local xpVer = nil
+	if M.hasUnitXP3 then
+		local ok, tag = pcall(UnitXP, "version", "tag")
+		if ok and tag then xpVer = tag end
+	end
+
 	DEFAULT_CHAT_FRAME:AddMessage("|cff33ccffKTM_ModernAPI|r (combat source: |cffffff00" .. M.combatSource .. "|r):")
-	DEFAULT_CHAT_FRAME:AddMessage("  ClassicAPI:     " .. yn(M.hasClassicAPI))
-	DEFAULT_CHAT_FRAME:AddMessage("  Nampower:       " .. yn(M.hasNampower))
-	DEFAULT_CHAT_FRAME:AddMessage("  SuperWoW:       " .. yn(M.hasSuperWoW))
-	DEFAULT_CHAT_FRAME:AddMessage("  UnitXP_SP3:     " .. yn(M.hasUnitXP3))
+	DEFAULT_CHAT_FRAME:AddMessage("  ClassicAPI:     " .. yn(M.hasClassicAPI, CLASSIC_API_VERSION))
+	DEFAULT_CHAT_FRAME:AddMessage("  Nampower:       " .. yn(M.hasNampower, npVer))
+	DEFAULT_CHAT_FRAME:AddMessage("  SuperWoW:       " .. yn(M.hasSuperWoW, SUPERWOW_STRING or SUPERWOW_VERSION))
+	DEFAULT_CHAT_FRAME:AddMessage("  UnitXP_SP3:     " .. yn(M.hasUnitXP3, xpVer))
 	DEFAULT_CHAT_FRAME:AddMessage("  WeirdUtils:     " .. yn(M.hasWeirdUtils) .. "  (DPSLog: " .. yn(M.hasDPSLog) .. ")")
 	DEFAULT_CHAT_FRAME:AddMessage("  VanillaHelpers: " .. yn(M.hasVanillaHelpers) .. " (unused for combat)")
 end

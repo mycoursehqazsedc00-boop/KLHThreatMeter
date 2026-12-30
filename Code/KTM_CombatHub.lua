@@ -47,4 +47,49 @@ CombatHub:OnPostLogin(function()
             "UNIT_CASTEVENT",
         }, dispatch, "self")
     end
+
+    if type(CombatHub.SetTWTConsumer) == "function" and type(CombatHub.SubscribeTopic) == "function"
+        and klhtm and klhtm.twt and klhtm.twt.tWOW then
+        local twt = klhtm.twt
+        twt.onupdate = nil
+        local origTwtOnevent = twt.onevent
+        twt.onevent = function()
+            if event == "CHAT_MSG_ADDON" then return end
+            if origTwtOnevent then origTwtOnevent() end
+        end
+
+        local rows = (KLHTM_GuiOptions and KLHTM_GuiOptions.raid and KLHTM_GuiOptions.raid.rows) or 10
+        CombatHub:SetTWTConsumer("KLHThreatMeter", rows)
+
+        local twtSeen = {}
+        CombatHub:SubscribeTopic("KLHThreatMeter_TWT", "TWT_THREAT", function(topic, entries, count)
+            if klhtm.isenabled == false then return end
+            local tbl = klhtm.table
+            if not tbl or not tbl.raiddata then return end
+            for k in pairs(twtSeen) do
+                twtSeen[k] = nil
+            end
+            local updated = false
+            local i
+            for i = 1, (count or 0) do
+                local row = entries[i]
+                if row and row.name and row.name ~= "" and row.threat then
+                    twtSeen[row.name] = true
+                    tbl.updateplayerthreat(row.name, row.threat)
+                    updated = true
+                end
+            end
+            local aggroKey = klhtm.string and klhtm.string.get("misc", "aggrogain")
+            for k in pairs(tbl.raiddata) do
+                if k ~= aggroKey and not twtSeen[k] then
+                    tbl.raiddata[k] = nil
+                    tbl.raidupdatetimes[k] = nil
+                    updated = true
+                end
+            end
+            if updated and type(KLHTM_RequestRedraw) == "function" then
+                KLHTM_RequestRedraw("raid")
+            end
+        end)
+    end
 end)

@@ -334,6 +334,9 @@ function KLHTM_GetSelfData()
 		if (not (options.self.hideZeroRows and (info.threat == 0))) then
 			if (ability ~= mod.string.get("threatsource", "total")) then
 				rowCount = rowCount + 1;
+				if not data[rowCount] then
+					data[rowCount] = {["name"] = "", ["dam"] = 0, ["hits"] = 0, ["rage"] = 0, ["threat"] = 0, ["pc"] = 0,};
+				end
 				data[rowCount].name = ability;
 				data[rowCount].hits = info.hits;
 				data[rowCount].threat = math.floor(info.threat + 0.5); 

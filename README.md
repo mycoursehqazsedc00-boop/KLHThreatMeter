@@ -7,7 +7,7 @@
 |---|---|---|
 | WeirdUtils (`dpslog`) | Preferred structured `COMBAT_LOG_EVENT_UNFILTERED` combat feed | Optional |
 | Nampower | Fallback structured combat events (`SPELL_DAMAGE_EVENT_SELF`, `AUTO_ATTACK_SELF`, `SPELL_HEAL_BY_SELF`, `SPELL_ENERGIZE_BY_SELF`) | Optional |
-| ClassicAPI | `C_UnitAuras.GetUnitAuras` for exact target Sunder Armor stacks & 11-arg `COMBAT_LOG_EVENT_UNFILTERED` support | Optional |
+| ClassicAPI | `C_UnitAuras.GetUnitAuras` (zero-alloc `buf`) + `RegisterUnitEvent("UNIT_AURA", "target")` for Sunder Armor stacks, 11-arg `COMBAT_LOG_EVENT_UNFILTERED` fallback, and `C_SwingTimer.IsTargetWithinSwingRange` melee range fallback | Optional |
 | SuperWoW | GUID resolution (`UnitExists`) & `UNIT_CASTEVENT` cast confirmation | Optional |
 | UnitXP SP3 | Exact `meleeAutoAttack` distance check for 110% (melee) vs 130% (ranged) aggro threshold | Optional |
 | **CombatHub** | Optional shared combat event coordinator (`Code\KTM_CombatHub.lua`) that routes `KTM_ModernAPI` combat events and self-filtered `UNIT_CASTEVENT` through a single hub listener | Optional |

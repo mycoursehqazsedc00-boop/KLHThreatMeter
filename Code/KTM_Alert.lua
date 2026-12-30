@@ -99,13 +99,15 @@ me.onupdate = function()
 		if me.targettargetname == "nil" then
 			-- picked it up from noone. no announce.
 			
-		elseif me.targettargetname == UnitName("Player") then
+		elseif me.targettargetname == UnitName("player") then
 			-- we lost aggro
 			-- mod.out.announce("I lost aggro to " .. doubletargetnow .. ". His threat should be at least " ..	math.ceil(KLHTM_MyData["Total"].threat * 1.1) .. ". " .. me.enumeratethreat())
 		
-		elseif doubletargetnow == UnitName("Player") then
+		elseif doubletargetnow == UnitName("player") then
 			-- we gained aggro
-			mod.out.announce("I gained aggro from " .. me.targettargetname .. ". My threat is " .. math.ceil(mod.table.mydata["Total"].threat) .. ". " .. me.enumeratethreat(true))
+			local totalKey = mod.string.get("threatsource", "total") or "Total"
+			local totalThreat = mod.table.mydata[totalKey] and mod.table.mydata[totalKey].threat or 0
+			mod.out.announce("I gained aggro from " .. me.targettargetname .. ". My threat is " .. math.ceil(totalThreat) .. ". " .. me.enumeratethreat(true))
 		end
 		
 		me.targettargetname = doubletargetnow
@@ -115,15 +117,20 @@ end
 
 me.enumeratethreat = function(lastmessage)
 
-	local message = "Damage = " .. mod.table.mydata["Total"].damage
+	local totalKey = mod.string.get("threatsource", "total") or "Total"
+	local healingKey = mod.string.get("threatsource", "healing") or "Healing"
+	local whiteKey = mod.string.get("threatsource", "whitedamage") or "White Damage"
+	local totalDamage = mod.table.mydata[totalKey] and mod.table.mydata[totalKey].damage or 0
+
+	local message = "Damage = " .. totalDamage
 	
 	local key;	local value
 	
 	for key, value in mod.table.mydata do
-		if key == "Healing" then
+		if key == healingKey then
 			message = message .. ", Healing = " .. value.damage
 		
-		elseif key ~= "Total" and key ~= "White Damage" then
+		elseif key ~= totalKey and key ~= whiteKey then
 			if value.hits > 0 then
 				message = message .. ", " .. key .. " " .. value.hits .. " hits"
 			end
@@ -132,7 +139,7 @@ me.enumeratethreat = function(lastmessage)
 		
 	if lastmessage then
 	
-		local threat = mod.table.mydata["Total"].threat
+		local threat = mod.table.mydata[totalKey] and mod.table.mydata[totalKey].threat or 0
 		message = message .. ". Threat = " .. threat
 	
 		if mod.combat.lastattack then
@@ -140,8 +147,8 @@ me.enumeratethreat = function(lastmessage)
 			message = message .. ", then " .. threat
 		end
 		
-		if mod.combat.lastattack then
-			threat = threat - mod.combat.lastattack.threat
+		if mod.combat.secondlastattack then
+			threat = threat - mod.combat.secondlastattack.threat
 			message = message .. ", then " .. threat
 		end
 	end

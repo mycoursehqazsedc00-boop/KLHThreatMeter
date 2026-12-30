@@ -93,7 +93,7 @@ me.onevent = function()
 		elseif me.getenglishspell(output.final[2]) == "Growl" then
 			me.addpetthreat(me.getthreatvalue(output.final[2]))
 		elseif me.getenglishspell(output.final[2]) == "Intimidation" then
-			me.addpetthreat(me.getthreatvalue(output.final[2]),True)
+			me.addpetthreat(me.getthreatvalue(output.final[2]))
 		end
 	elseif output.parser.identifier == "petspell" then
 		me.addpetthreat(output.final[4])
